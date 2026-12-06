@@ -53,7 +53,7 @@ if (-not (Test-Path $GameBundlePath)) {
 }
 $GameBundleText = Get-Content -Raw -Path $GameBundlePath
 $AutoCollectOriginal = '((window.__autoCollectEnabled!==false&&this.collect()),b.AutoCollectList.includes(this.DroppingType))&&this.collect()'
-$ManualSunCollect = '((window.__autoCollectEnabled!==false&&this.DroppingType!=="sun"&&this.collect()),this.DroppingType!=="sun"&&b.AutoCollectList.includes(this.DroppingType))&&this.collect()'
+$ManualSunCollect = '(window.__autoCollectEnabled===true&&this.DroppingType!=="sun"&&b.AutoCollectList.includes(this.DroppingType))&&this.collect()'
 if (-not $GameBundleText.Contains($AutoCollectOriginal)) {
     throw 'Could not locate the expected 0.16.31 auto-collect code. Refusing to build with automatic sun collection.'
 }
