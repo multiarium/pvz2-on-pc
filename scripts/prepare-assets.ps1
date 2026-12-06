@@ -44,6 +44,22 @@ $DestinationWww = Join-Path $ProjectRoot 'www'
 if (Test-Path $DestinationWww) { Remove-Item -Recurse -Force $DestinationWww }
 Copy-Item -Recurse -Force $SourceWww $DestinationWww
 
+# The upstream iOS helper only partially disables its collection logic: levels
+# with AutoCollectList=["sun"] could still collect suns. Gate the built-in list
+# path too, while leaving non-sun items controlled by the normal setting.
+$GameBundlePath = Join-Path $DestinationWww 'assets/main/index.js'
+if (-not (Test-Path $GameBundlePath)) {
+    throw 'The main Cocos game bundle is missing.'
+}
+$GameBundleText = Get-Content -Raw -Path $GameBundlePath
+$AutoCollectOriginal = '((window.__autoCollectEnabled!==false&&this.collect()),b.AutoCollectList.includes(this.DroppingType))&&this.collect()'
+$ManualSunCollect = '((window.__autoCollectEnabled!==false&&this.DroppingType!=="sun"&&this.collect()),this.DroppingType!=="sun"&&b.AutoCollectList.includes(this.DroppingType))&&this.collect()'
+if (-not $GameBundleText.Contains($AutoCollectOriginal)) {
+    throw 'Could not locate the expected 0.16.31 auto-collect code. Refusing to build with automatic sun collection.'
+}
+$GameBundleText = $GameBundleText.Replace($AutoCollectOriginal, $ManualSunCollect)
+Set-Content -Path $GameBundlePath -Value $GameBundleText -Encoding UTF8
+
 # Keep the Cocos page on a stable local HTTP origin.
 $DesktopIndex = Join-Path $DestinationWww 'index.html'
 $DesktopIndexText = Get-Content -Raw -Path $DesktopIndex
