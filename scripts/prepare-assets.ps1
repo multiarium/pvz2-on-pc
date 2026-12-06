@@ -44,6 +44,26 @@ $DestinationWww = Join-Path $ProjectRoot 'www'
 if (Test-Path $DestinationWww) { Remove-Item -Recurse -Force $DestinationWww }
 Copy-Item -Recurse -Force $SourceWww $DestinationWww
 
+# On desktop, prefer the lossless PNG representation when an atlas provides one.
+# Cocos 3.8.4 otherwise prefers mobile ASTC/PKM/PVR variants whenever the GPU
+# advertises support. Some Windows drivers expose compressed-format support but
+# render particular mobile atlases incorrectly. PNG remains the fallback only
+# when the source bundle actually includes it; compressed-only assets still work.
+$EngineFiles = @(Get-ChildItem -Path (Join-Path $DestinationWww 'cocos-js') -Filter '_virtual_cc-*.js' -File)
+if ($EngineFiles.Count -ne 1) {
+    throw "Expected exactly one Cocos engine bundle, found $($EngineFiles.Count)."
+}
+$EngineBundlePath = $EngineFiles[0].FullName
+$EngineBundleText = Get-Content -Raw -Path $EngineBundlePath
+$TexturePreferenceOriginal = 'SUPPORT_TEXTURE_FORMATS:[".astc",".pkm",".pvr",".webp",".jpg",".jpeg",".bmp",".png"]'
+$TexturePreferenceDesktop = 'SUPPORT_TEXTURE_FORMATS:[".png",".webp",".jpg",".jpeg",".bmp",".astc",".pkm",".pvr"]'
+if (-not $EngineBundleText.Contains($TexturePreferenceOriginal)) {
+    throw 'Could not locate the expected Cocos texture-format preference list.'
+}
+$EngineBundleText = $EngineBundleText.Replace($TexturePreferenceOriginal, $TexturePreferenceDesktop)
+Set-Content -Path $EngineBundlePath -Value $EngineBundleText -Encoding UTF8
+
+
 # The upstream iOS helper only partially disables its collection logic: levels
 # with AutoCollectList=["sun"] could still collect suns. Gate the built-in list
 # path too, while leaving non-sun items controlled by the normal setting.
@@ -79,13 +99,26 @@ $DesktopIndexText = $DesktopIndexText.Replace(' : 1.25;', ' : 1.0;')
 
 # Localize the settings modal.
 $DesktopIndexText = $DesktopIndexText.Replace('iOS Settings & Performance', 'НАСТРОЙКИ ИГРЫ')
-$DesktopIndexText = $DesktopIndexText.Replace('Customize gameplay helpers and graphics scaling.', 'Управление сбором предметов, графикой и производительностью.')
+$DesktopIndexText = $DesktopIndexText.Replace('Customize gameplay helpers and graphics scaling.', 'Сбор предметов, качество изображения и совместимость текстур.')
 $DesktopIndexText = $DesktopIndexText.Replace('Auto-Collect Items', 'Автоматический сбор')
 $DesktopIndexText = $DesktopIndexText.Replace('Collects sun, coins, gems, plant food automatically', 'Автоматически подбирает солнце, монеты и бонусы')
 $DesktopIndexText = $DesktopIndexText.Replace('Auto Fast-Forward', 'Автоускорение')
 $DesktopIndexText = $DesktopIndexText.Replace('Resolution Scaling', 'КАЧЕСТВО ГРАФИКИ')
 $DesktopIndexText = $DesktopIndexText.Replace('FPS Limit:', 'Лимит FPS:')
 $DesktopIndexText = $DesktopIndexText.Replace('>Close</button>', '>ЗАКРЫТЬ</button>')
+$DesktopIndexText = $DesktopIndexText.Replace('id="perf-opt-0" class="perf-opt-item" data-dpr="0.75"', 'id="perf-opt-0" class="perf-opt-item" data-dpr="0.75"')
+$DesktopIndexText = $DesktopIndexText.Replace('⚡ Ultra Performance (0.75x)', '⚡ Производительность (0.75x)')
+$DesktopIndexText = $DesktopIndexText.Replace('Fastest, zero lag. Best for 2018 iPad Pro & older chips.', 'Меньше нагрузка на видеокарту, но изображение мягче.')
+$DesktopIndexText = $DesktopIndexText.Replace('id="perf-opt-1" class="perf-opt-item" data-dpr="0.85"', 'id="perf-opt-1" class="perf-opt-item" data-dpr="1.0"')
+$DesktopIndexText = $DesktopIndexText.Replace('🏃 Smooth Performance (0.85x)', '⚖️ Сбалансированное (1.0x)')
+$DesktopIndexText = $DesktopIndexText.Replace('Native asset match on iPad Pro, great battery.', 'Рекомендуемый режим для большинства компьютеров.')
+$DesktopIndexText = $DesktopIndexText.Replace('id="perf-opt-2" class="perf-opt-item" data-dpr="1.0"', 'id="perf-opt-2" class="perf-opt-item" data-dpr="1.25"')
+$DesktopIndexText = $DesktopIndexText.Replace('⚖️ Balanced Standard (1.0x)', '🎨 Высокое качество (1.25x)')
+$DesktopIndexText = $DesktopIndexText.Replace('Standard 1:1 scaling for modern iPads & iPhones.', 'Более чёткая отрисовка при большей нагрузке.')
+$DesktopIndexText = $DesktopIndexText.Replace('💎 High Resolution (1.5x)', '💎 Максимальное качество (1.5x)')
+$DesktopIndexText = $DesktopIndexText.Replace('Retina sharpness for M-series iPads (M1/M2/M4).', 'Максимальная чёткость; может снизить FPS.')
+$DesktopIndexText = $DesktopIndexText.Replace('⚡ Resolution Scaling', '⚡ КАЧЕСТВО ГРАФИКИ')
+$DesktopIndexText = $DesktopIndexText.Replace('FPS Limit:', 'Лимит FPS:')
 
 # Disable the iOS-only Markdown redirect in the native compatibility shim.
 $PatchPath = Join-Path $DestinationWww 'tmpPatch.js'
@@ -212,7 +245,33 @@ $DesktopMenuHtml = @'
 </script>
 '@
 
-$DesktopIndexText = $DesktopIndexText.Replace('</body>', $DesktopMenuHtml + [Environment]::NewLine + '</body>')
+
+$SavedFpsScript = @'
+<script id="desktop-saved-fps">
+(function () {
+  'use strict';
+  var savedFps = Number(localStorage.getItem('pvzg_perf_fps') || '60');
+  if ([30, 60, 120].indexOf(savedFps) < 0) savedFps = 60;
+  var attempts = 0;
+  var timer = setInterval(function () {
+    attempts += 1;
+    try {
+      if (window.cc && window.cc.game && typeof window.cc.game.setFrameRate === 'function') {
+        window.cc.game.setFrameRate(savedFps);
+        console.info('[Desktop Graphics] Saved FPS limit applied:', savedFps);
+        clearInterval(timer);
+        return;
+      }
+    } catch (error) {
+      console.warn('[Desktop Graphics] Could not apply saved FPS limit:', error);
+    }
+    if (attempts >= 120) clearInterval(timer);
+  }, 250);
+})();
+</script>
+'@
+
+$DesktopIndexText = $DesktopIndexText.Replace('</body>', $SavedFpsScript + [Environment]::NewLine + $DesktopMenuHtml + [Environment]::NewLine + '</body>')
 Set-Content -Path $DesktopIndex -Value $DesktopIndexText -Encoding UTF8
 
 # Shorten the Cocos decorative splash pause from 2 seconds to 0.5 seconds.
