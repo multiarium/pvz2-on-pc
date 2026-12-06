@@ -49,19 +49,9 @@ if (Test-Path $DestinationWww) {
 }
 Copy-Item -Recurse -Force $SourceWww $DestinationWww
 
-# The iOS web view computes its base URL using location.origin. On file://,
-# Chromium may serialize that origin as the literal string 'null'; keep paths
-# relative so local game assets load correctly in the desktop wrapper.
-$DesktopIndex = Join-Path $DestinationWww 'index.html'
-$DesktopIndexText = Get-Content -Raw -Path $DesktopIndex
-$DesktopIndexText = $DesktopIndexText.Replace(
-    'base.href = origin + path;',
-    "base.href = location.protocol === 'file:' ? './' : origin + path;"
-)
-Set-Content -Path $DesktopIndex -Value $DesktopIndexText -Encoding UTF8
-
-# The iOS adaptation contains a stale version string in its update-check shim.
-# Update only that text so the desktop wrapper reports the same 0.16.31 version.
+# The desktop wrapper uses a local loopback HTTP server, so relative game
+# assets and SystemJS module requests stay on one stable origin.
+# Update the iOS shim's stale version text to match the pinned game snapshot.
 $PatchPath = Join-Path $DestinationWww 'tmpPatch.js'
 if (Test-Path $PatchPath) {
     $PatchText = Get-Content -Raw -Path $PatchPath
