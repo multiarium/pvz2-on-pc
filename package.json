@@ -22,13 +22,16 @@
     },
     "files": [
       "main.js",
+      "preload.js",
       "www/**/*"
     ],
     "win": {
       "target": [
         {
           "target": "portable",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "artifactName": "PvZ2-Gardendless-${version}-Win7-${arch}.${ext}"
