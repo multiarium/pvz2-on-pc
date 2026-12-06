@@ -3,7 +3,7 @@
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
-const { app, BrowserWindow, globalShortcut, shell, dialog } = require('electron');
+const { app, BrowserWindow, globalShortcut, shell, dialog, ipcMain } = require('electron');
 
 const GAME_SERVER_HOST = '127.0.0.1';
 const GAME_SERVER_PORT = 43173;
@@ -42,6 +42,13 @@ const MIME_TYPES = {
   '.woff2': 'font/woff2',
   '.fnt': 'text/plain; charset=utf-8',
   '.atlas': 'text/plain; charset=utf-8',
+  '.pvr': 'application/octet-stream',
+  '.ccz': 'application/octet-stream',
+  '.ktx': 'application/octet-stream',
+  '.ktx2': 'application/octet-stream',
+  '.astc': 'application/octet-stream',
+  '.basis': 'application/octet-stream',
+  '.cconb': 'application/octet-stream',
   '.bin': 'application/octet-stream',
   '.dat': 'application/octet-stream'
 };
@@ -94,18 +101,45 @@ function startGameServer() {
 
       fs.stat(filePath, (statError, stats) => {
         if (statError || !stats.isFile()) {
+          if (pathname.startsWith('/assets/')) {
+            console.warn('[Asset 404]', pathname);
+          }
           response.writeHead(404);
           response.end('Not Found');
           return;
         }
+
+        const etag = 'W/"' + stats.size.toString(16) + '-' + Math.floor(stats.mtimeMs).toString(16) + '"';
+        const lastModified = stats.mtime.toUTCString();
+        const isImmutableAsset =
+          pathname.startsWith('/assets/resources/native/') ||
+          pathname.startsWith('/assets/resources/import/') ||
+          pathname.startsWith('/audio/');
 
         const headers = {
           'Content-Type': MIME_TYPES[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
           'Content-Length': stats.size,
           'Accept-Ranges': 'bytes',
           'X-Content-Type-Options': 'nosniff',
-          'Cache-Control': 'no-cache'
+          'ETag': etag,
+          'Last-Modified': lastModified,
+          'Cache-Control': isImmutableAsset ? 'public, max-age=31536000, immutable' : 'no-cache'
         };
+
+        // Let Chromium reuse the many UUID-named textures/audio files on
+        // subsequent starts. Mutable bootstrap files are always revalidated.
+        const hasRange = Boolean(request.headers.range);
+        if (!hasRange) {
+          const inm = request.headers['if-none-match'];
+          const ims = request.headers['if-modified-since'];
+          if ((inm && inm.split(/\s*,\s*/).includes(etag)) ||
+              (!inm && ims && Date.parse(ims) >= Math.floor(stats.mtimeMs / 1000) * 1000)) {
+            delete headers['Content-Length'];
+            response.writeHead(304, headers);
+            response.end();
+            return;
+          }
+        }
 
         let start = 0;
         let end = stats.size - 1;
@@ -155,6 +189,8 @@ function startGameServer() {
       });
     });
 
+    gameServer.keepAliveTimeout = 65000;
+    gameServer.headersTimeout = 66000;
     gameServer.once('error', reject);
     gameServer.listen(GAME_SERVER_PORT, GAME_SERVER_HOST, () => {
       gameServer.removeListener('error', reject);
@@ -174,6 +210,7 @@ function createWindow(gameUrl) {
     backgroundColor: '#101820',
     title: 'PvZ2 Gardendless 0.16.31',
     webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -200,6 +237,12 @@ function createWindow(gameUrl) {
     }
   });
 
+  mainWindow.webContents.on('console-message', (_event, level, message, line, sourceId) => {
+    if (level >= 2 && /asset|texture|sprite|dragonbones|image|404|failed/i.test(message)) {
+      console.warn('[Game console]', message, sourceId + ':' + line);
+    }
+  });
+
   mainWindow.once('ready-to-show', () => {
     if (mainWindow) mainWindow.show();
   });
@@ -213,6 +256,10 @@ function createWindow(gameUrl) {
     dialog.showErrorBox('PvZ2 Gardendless', 'Could not load the game page:\n' + error.message);
   });
 }
+
+ipcMain.on('desktop:quit', () => {
+  app.quit();
+});
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) {
