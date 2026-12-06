@@ -9,6 +9,11 @@ const GAME_SERVER_HOST = '127.0.0.1';
 const GAME_SERVER_PORT = 43173;
 const GAME_ROOT = path.join(__dirname, 'www');
 
+// Keep a larger persistent Chromium disk cache for the game's many local textures.
+// This reduces repeat-start asset reads after the first launch.
+app.commandLine.appendSwitch('disk-cache-size', '2147483648');
+app.commandLine.appendSwitch('media-cache-size', '536870912');
+
 let mainWindow = null;
 let gameServer = null;
 
@@ -114,7 +119,13 @@ function startGameServer() {
         const isImmutableAsset =
           pathname.startsWith('/assets/resources/native/') ||
           pathname.startsWith('/assets/resources/import/') ||
-          pathname.startsWith('/audio/');
+          pathname === '/assets/main/index.js' ||
+          pathname === '/assets/internal/index.js' ||
+          pathname.startsWith('/cocos-js/') ||
+          pathname.startsWith('/src/chunks/') ||
+          pathname === '/src/polyfills.bundle.js' ||
+          pathname === '/src/system.bundle.js' ||
+          pathname === '/audio/';
 
         const headers = {
           'Content-Type': MIME_TYPES[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
