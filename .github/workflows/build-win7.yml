@@ -1,0 +1,54 @@
+name: Build Gardendless for Windows 7
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-win7.yml'
+      - 'package.json'
+      - 'main.js'
+      - 'scripts/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Check out the Windows wrapper
+        uses: actions/checkout@v4
+
+      - name: Check out the exact 0.16.31 game assets
+        uses: actions/checkout@v4
+        with:
+          repository: Manan2004/PvZ2-Gardendless-iOS
+          ref: 2643c8f224520c4b1c7bd0864dbb06a5da283450
+          path: game-source
+          sparse-checkout: |
+            www
+          sparse-checkout-cone-mode: true
+
+      - name: Prepare and verify game files
+        shell: pwsh
+        run: .\scripts\prepare-assets.ps1 -SourcePath .\game-source
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install build dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build portable Windows x64 executable
+        run: npm run build:win
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gardendless-Windows7-x64-0.16.31
+          path: dist/*.exe
+          if-no-files-found: error
+          retention-days: 14
