@@ -1,0 +1,40 @@
+{
+  "name": "pvz2-gardendless-win7-port",
+  "version": "0.16.31",
+  "private": true,
+  "description": "Community Windows 7 x64 wrapper for PvZ2 Gardendless 0.16.31",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win portable --x64"
+  },
+  "devDependencies": {
+    "electron": "22.3.27",
+    "electron-builder": "24.13.3"
+  },
+  "build": {
+    "appId": "com.gardendless.pvz2.win7",
+    "productName": "PvZ2 Gardendless",
+    "asar": false,
+    "compression": "store",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "www/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "PvZ2-Gardendless-${version}-Win7-${arch}.${ext}"
+    },
+    "portable": {
+      "requestExecutionLevel": "user"
+    }
+  }
+}
