@@ -284,6 +284,12 @@ if (!hasSingleInstanceLock) {
       globalShortcut.register('F4', () => {
         if (mainWindow) mainWindow.setFullScreen(!mainWindow.isFullScreen());
       });
+
+      globalShortcut.register('F12', () => {
+        if (!mainWindow) return;
+        if (mainWindow.webContents.isDevToolsOpened()) mainWindow.webContents.closeDevTools();
+        else mainWindow.webContents.openDevTools({ mode: 'detach' });
+      });
     } catch (error) {
       console.error('Could not start Gardendless:', error);
       dialog.showErrorBox('PvZ2 Gardendless', error.message);
