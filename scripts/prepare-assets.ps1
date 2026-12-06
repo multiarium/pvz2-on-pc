@@ -56,6 +56,14 @@ $PatchPath = Join-Path $DestinationWww 'tmpPatch.js'
 if (Test-Path $PatchPath) {
     $PatchText = Get-Content -Raw -Path $PatchPath
     $PatchText = $PatchText.Replace('v0.16.26', 'v0.16.31').Replace('0.16.26', '0.16.31')
+
+    # The upstream iOS compatibility shim redirects this native Markdown window
+    # to the iOS-port GitHub README. That is not a game page and should not open
+    # a browser tab on Windows desktop. Disable only this optional helper.
+    $IosReadmeRedirect = "openMarkdownWindow: (filePath, title, tag) => window.open('https://github.com/Manan2004/PvZ2-Gardendless-iOS#readme', '_blank'),"
+    $DesktopNoop = "openMarkdownWindow: (filePath, title, tag) => { console.info('[Desktop] Markdown helper disabled:', title || filePath || ''); return null; },"
+    $PatchText = $PatchText.Replace($IosReadmeRedirect, $DesktopNoop)
+
     Set-Content -Path $PatchPath -Value $PatchText -Encoding UTF8
 }
 
